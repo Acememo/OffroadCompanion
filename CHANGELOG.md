@@ -3,6 +3,24 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.35 (2026-12-10)
+
+- **Made for BeamNG.Earth 1.11.3.** The .exe has BeamNG.Earth 1.11.3 inside, and a source install downloads 1.11.3.
+  Every hook the course painter puts into BeamNG.Earth was checked against 1.11.3, and the tests pass on 1.11.3 and
+  1.10.1.
+- **Trees by the course kept per course again.** BeamNG.Earth 1.11.3 now names its saved tree cells by what they were
+  built from, and its new way of reading them broke the course painter's: with a course loaded, the trees could fail to
+  load. The course's ground code now goes into that name, so trees cleared off one course's track never come back on
+  another course or with none, in memory, on disk and in the far trees alike.
+- **The track in BeamNG.Earth 1.11's generated ground.** 1.11 makes the ground's colours itself by default instead of
+  downloading aerial photos, and reads the roads for them without waiting. If a stretch of the track was not planned yet
+  at that moment, that ground was kept without it on every later visit. Now such ground is made again once the track is
+  there.
+- BeamNG.Earth 1.11 dropped compute sharing (another computer building far tiles for you), so the course painter's hook
+  for it is no longer used. BeamMP plan sharing is kept per course as before.
+- The ground version is still 26 and the course's ground is the same, but BeamNG.Earth 1.11 grades roads differently
+  from 1.10, so everyone on a BeamMP server should update together (server hosts: replace the server files too).
+
 ## 1.7.34 (2026-11-18)
 
 - **Ground version 26: no more cliffs where the course meets a paved road far below it.** A spot report at RM 5.6 out

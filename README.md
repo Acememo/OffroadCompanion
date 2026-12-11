@@ -384,7 +384,7 @@ least 40 m; then the whole of that mapped road is left unworn, so it is the same
 Without a course loaded, BeamNG.Earth's dirt roads are as BeamNG.Earth makes them. BeamNG.Earth 1.10 (the version in
 the .exe from Offroad Companion 1.7.25) turns its wear off by default; from 1.7.27 the course painter turns it back on
 at 1.9.1's strength (`BNE_DIRT_BUMP=1.0`, `BNE_DIRT_BANK=0.015`; set either yourself to override), so the table above
-holds on 1.10 too. BeamNG.Earth 1.8.1 and older have no wear, so there **Default** is the same as **Flat**. A change of
+holds on 1.10 and 1.11 too. BeamNG.Earth 1.8.1 and older have no wear, so there **Default** is the same as **Flat**. A change of
 setting plans the roads again, and the ground
 already loaded changes at the next world shift.
 
@@ -678,7 +678,7 @@ and BeamNG.drive started once.
    (you get `BeamNG.Earth\OffroadCompanion\...`). It is not a game mod: do not put it in `mods`.
 2. Run `OffroadCompanion\setup_offroad_companion.bat` once (Linux: `OffroadCompanion/setup_offroad_companion.sh`). It:
    - uses the BeamNG.Earth folder it is in (nothing is downloaded), when that is a version Offroad Companion works with
-     (1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1, 1.6.0 or 1.5.x); otherwise it downloads the source of **BeamNG.Earth 1.10.1-beta**, the version this
+     (1.11.3, 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1, 1.6.0 or 1.5.x); otherwise it downloads the source of **BeamNG.Earth 1.11.3-beta**, the version this
      release is made for, next to it, never simply the newest (a newer BeamNG.Earth may change what the course painter
      hooks into). If the download fails it prints the address of that release's zip to fetch by hand (then
      `setup_offroad_companion.bat --zip PATH`);
@@ -704,10 +704,22 @@ game, and the course is not cleared of buildings and walls.
 your settings, replays, saved tracks, planned ground and remembered folders carry over, and the old `companion`
 folder is renamed `companion (old - now OffroadCompanion)`: delete it when you like. Ground codes stay the same.
 
-### BeamNG.Earth 1.10, 1.8, 1.7, 1.6 and BeamMP
+### BeamNG.Earth 1.11, 1.10, 1.8, 1.7, 1.6 and BeamMP
 
-Works with BeamNG.Earth 1.10.1 (the version the .exe has inside), 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1
-and 1.6.0 (and 1.5.x). With 1.10:
+Works with BeamNG.Earth 1.11.3 (the version the .exe has inside), 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1
+and 1.6.0 (and 1.5.x). With 1.11:
+
+- 1.11 makes the ground's colours itself by default (**Ground: Generated** on the Graphics page) instead of downloading
+  aerial photos. The course's track is drawn into that generated ground as it was into the photos, and the generated
+  ground is kept under the course's ground code like the photos were.
+- 1.11 keeps its tree cells by what they were built from. The course painter adds the course's ground code to that, so
+  trees cleared off one course's track never come back on another course, or with no course.
+- 1.11 has no compute sharing (another computer on your network building far tiles), so there is nothing for the
+  course painter to keep apart there.
+- 1.11 turns several Experimental features on by default (Winter, Road signs, Guard rails at drops, Rock faces in deep
+  road cuts, among others). On a BeamMP server, keep the Experimental page the same on every computer, as before.
+
+With 1.10 (and 1.11):
 
 - 1.10 keeps the graded ground blocks on disk, so a place comes back in a fraction of a second. Blocks graded with a
   course's track are kept under its ground code only: another course, or no course, never gets them, nor a course

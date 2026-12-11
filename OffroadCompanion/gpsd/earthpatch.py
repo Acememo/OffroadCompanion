@@ -1339,6 +1339,12 @@ class _State:
         if kind in DEMAND_KINDS:
             self.note_roads(key, plan.key, (complete, flat_ids, tuple(sorted(str(p.get("id")) for p in ps)),
                                             sum(1 for p in ps if p.get("surface") == "rock")))
+        if not complete:
+            # (1.7.35: a read that found a window of the track not planned yet, a background one above all, which
+            # does not wait: BeamNG.Earth 1.11's generated ground reads its roads so (genground._layer), and a ground
+            # photo made then would have been kept without that stretch of the track, painted over by the place's own
+            # colours on every later visit. Not kept: made again with the track)
+            _fault()
         if complete:                            # (a window that failed is tried again later: not kept)
             with self.lock:
                 self.merged[mk] = out
@@ -2082,17 +2088,30 @@ def install():
                 return items
         vegmod.Vegetation.cell = veg_cell
         # its cells kept on disk per GPS ground too (as the plan and revisit caches): one built with another course's
-        # track (or none) would keep its trees on this one's
-        orig_veg_path = vegmod.Vegetation._path
+        # track (or none) would keep its trees on this one's. BeamNG.Earth 1.11.3 names the cells' folder by their
+        # inputs (Vegetation._folder: its memory, its disk and the trees geotiles, blockworker.veg_geo, keyed by it):
+        # the GPS ground goes in that name; before, in the cell's path (Vegetation._path)
+        orig_folder = getattr(vegmod.Vegetation, "_folder", None)
+        if orig_folder is not None:
+            if not getattr(orig_folder, "_earthgps", False):
+                def veg_folder(self, *a, **kw):
+                    f = orig_folder(self, *a, **kw)
+                    tag = share_tag(st)
+                    return f if f is None or tag == "-" else f"{f}-egps-{tag}"
+                veg_folder._earthgps = True
+                vegmod.Vegetation._folder = veg_folder
+        elif not getattr(vegmod.Vegetation._path, "_earthgps", False):
+            orig_veg_path = vegmod.Vegetation._path
 
-        def veg_path(self, x, y):
-            p = orig_veg_path(self, x, y)
-            tag = share_tag(st)
-            if not p or tag == "-":
-                return p
-            d, f = os.path.split(p)
-            return os.path.join(d, "egps-" + tag, f)
-        vegmod.Vegetation._path = veg_path
+            def veg_path(self, x, y, *a, **kw):
+                p = orig_veg_path(self, x, y, *a, **kw)
+                tag = share_tag(st)
+                if not p or tag == "-":
+                    return p
+                d, f = os.path.split(p)
+                return os.path.join(d, "egps-" + tag, f)
+            veg_path._earthgps = True
+            vegmod.Vegetation._path = veg_path
     except Exception as e:
         log.warning("course painter: no rocks by the track (%s: %s)", type(e).__name__, e)
     # BeamNG.Earth 1.6's compute sharing (peerwork.py): far tiles built by other players' servers (a BeamMP group) or

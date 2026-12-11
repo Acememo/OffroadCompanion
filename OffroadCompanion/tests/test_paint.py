@@ -1683,8 +1683,8 @@ class TestInsideEarth(unittest.TestCase):
         try:
             a = plancache.for_grader(self.md.cache_dir, g, None, None)
             self.assertIn("egps-" + ep.share_tag(st), a.dir, "the GPS ground in the folder")
-            self.assertEqual(os.path.basename(a.dir), a.signature, "the folder still named by its signature (1.8's "
-                                                                   "world bundles export it by that name)")
+            self.assertTrue(os.path.basename(a.dir).split(".v")[0] == a.signature, "the folder still named by its "
+                            "signature (1.8's world bundles export it by that name; 1.11 adds the map data's versions)")
             if hasattr(a, "_bake_expect") and a.persist is not None:
                 # (1.8: plans shared with the BeamMP server's players and baked packs are matched by this; kept
                 # across updates by format_key)
@@ -1756,6 +1756,31 @@ class TestInsideEarth(unittest.TestCase):
         self.assertIsNone(st.window(self.md, course, k, "background"))
         self.assertGreater(revisit.faults(), before, "marked: not kept")
         st.plan_failed.pop(("w", k, False), None)
+
+    def test_roads_without_a_window_not_kept(self):
+        """(1.7.35) A cell's roads read while a window of the track over it is still being planned elsewhere (a
+        background read does not wait: BeamNG.Earth 1.11's generated ground reads its roads so): what is built from them
+        is not kept (a revisit fault), and that roads layer is not remembered either: the next read has the track."""
+        try:
+            import revisit
+        except ImportError:
+            self.skipTest("BeamNG.Earth before 1.6.3: no revisit cache")
+        from unittest import mock
+        st = self.earthpatch.state()
+        key = self.mapcells.cell_of(*ll(800, 0))
+        md_key = __import__("mapdata")._key(key)
+        with st.lock:
+            st.merged.clear()
+        base = st.orig_cell(self.md, key, ("roads",), "background").layers.get("roads")
+        before = revisit.faults()
+        with mock.patch.object(type(st), "window", lambda self, md, course, k, kind, wait=None: None):
+            out = st.roads_for(self.md, md_key, base, "background")
+        self.assertGreater(revisit.faults(), before, "built without the track's window: not kept")
+        self.assertFalse(any(str(i).startswith(self.earthpatch.courseroads.ID_PREFIX) for i in out.ids),
+                         "no track there yet")
+        full = st.roads_for(self.md, md_key, base, "demand")
+        self.assertTrue(any(str(i).startswith(self.earthpatch.courseroads.ID_PREFIX) for i in full.ids),
+                        "the next read: the track (the first not remembered)")
 
     def test_block_cache_kept_per_ground(self):
         """BeamNG.Earth 1.10's graded block cache (blockcache.py: graded terrain blocks kept on disk by their settings):
@@ -2316,7 +2341,7 @@ class TestInsideEarth(unittest.TestCase):
         """Rocks beside the track where it runs through the canyon (BeamNG.Earth's own vegetation rocks)."""
         import vegetation
         veg = vegetation.Vegetation(self.md, None)
-        veg._load = lambda x, y: vegetation._empty()        # (the test world has no canopy or land cover data)
+        veg._load = lambda x, y, **kw: vegetation._empty()  # (the test world has no canopy or land cover data)
         rocks = []
         for key in self.mapcells.cells_for_bbox(*ll(-50, -60), *ll(6050, 60)):
             it = veg.cell(key)
@@ -2359,7 +2384,10 @@ class TestInsideEarth(unittest.TestCase):
         self.assertNotIn((2500, 0), got2, "one on the dirt road the course follows: gone")
         self.assertIn((2500, 14), got2, "beside that road: stays")
         p = veg._path(int(key[1]), int(key[2]))
-        self.assertIn("egps-" + self.earthpatch.share_tag(self.earthpatch.state()), p, "kept per GPS ground")
+        tag = "egps-" + self.earthpatch.share_tag(self.earthpatch.state())
+        self.assertIn(tag, p, "kept per GPS ground")
+        if hasattr(veg, "cell_ident"):      # (1.11.3: the folder keys its memory and the trees geotiles too)
+            self.assertIn(tag, veg.cell_ident(), "the trees geotiles per GPS ground too")
 
     def test_tiles_as_the_server_builds_them(self):
         """build_tile with the options BeamNG.Earth's server passes (walls=, which calls the wrapped retaining_walls

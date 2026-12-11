@@ -52,6 +52,11 @@ def earth_data_files(earth):
             names.update(re.findall(r"os\.path\.join\(server, '([^']+)'\)", f.read()))
     except OSError:
         pass
+    try:                    # (1.11: also names listed in a loop, the cliffs' inputs: any quoted file name there that
+        with open(os.path.join(earth, "tools", "build_app.py"), encoding="utf-8") as f:   # is a file in server/)
+            names.update(re.findall(r"[\"']([A-Za-z0-9_.\-]+\.(?:png|json|npz|gz|geojson|bin|txt))[\"']", f.read()))
+    except OSError:
+        pass
     out = {os.path.join(server, n) for n in names if os.path.isfile(os.path.join(server, n))}
     for pat in SERVER_DATA:
         out.update(glob.glob(os.path.join(server, pat)))
@@ -254,10 +259,25 @@ def pyinstaller(work, earth, staged, ico, ver, earth_ver, boot=None):
     else:
         print("WARNING: no truststore package: BeamNG.Earth 1.7 checks HTTPS with certifi's bundle instead")
     sys.path.insert(0, server)
-    import peerwork                                  # (BeamNG.Earth's code fingerprint, as its own build writes it)
+    import revisit                                   # (BeamNG.Earth's code fingerprint, as its own build writes it:
+    if hasattr(revisit, "all_source_id"):            # 1.11's revisit.all_source_id; before, peerwork.source_id)
+        code_id = revisit.all_source_id(server)
+    else:
+        import peerwork
+        code_id = peerwork.source_id(server)
     with open(os.path.join(work, "CODE_ID"), "w", encoding="ascii") as f:
-        f.write(peerwork.source_id(server))
+        f.write(code_id)
     cmd += ["--add-data", f"{os.path.join(work, 'CODE_ID')}{SEP}."]
+    try:                                             # (1.11: numpy's AVX-512 kernels held back as its own build does,
+        import npyguard                              # so every player's CPU computes the same ground: npyguard.py)
+    except ImportError:
+        npyguard = None
+    if npyguard is not None and hasattr(npyguard, "FROZEN_FILE"):
+        import importlib.metadata
+        import json
+        with open(os.path.join(work, npyguard.FROZEN_FILE), "w", encoding="utf-8") as f:
+            json.dump({"numpy": importlib.metadata.version("numpy"), "names": list(npyguard.dispatch_names())}, f)
+        cmd += ["--add-data", f"{os.path.join(work, npyguard.FROZEN_FILE)}{SEP}."]
     import revisit                                   # (1.8: the revisit cache's own fingerprint, as its build writes it:
     if hasattr(revisit, "source_id"):                # the modules its items are made with; else CODE_ID, all of it)
         with open(os.path.join(work, "REVISIT_ID"), "w", encoding="ascii") as f:
