@@ -703,7 +703,7 @@ class TestInsideEarth(unittest.TestCase):
         path = os.path.join(self.paintfile.windows_dir(c.cid), f"r{k:06d}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         lock = path + ".lock"
-        kept = st.rwins.pop(k, None)                     # (another test's window there: set aside, put back after)
+        kept = st.rwins.pop((c.cid, k), None)            # (another test's window there: set aside, put back after)
         if os.path.exists(path):
             os.replace(path, path + ".kept")
         open(lock, "w").close()
@@ -714,9 +714,9 @@ class TestInsideEarth(unittest.TestCase):
                     os.remove(f)
             if os.path.exists(path + ".kept"):
                 os.replace(path + ".kept", path)
-            st.rwins.pop(k, None)
+            st.rwins.pop((c.cid, k), None)
             if kept is not None:
-                st.rwins[k] = kept
+                st.rwins[(c.cid, k)] = kept
         self.addCleanup(restore)
         self.assertIsNone(st.relief_for_roads(self.md, c, k, "background"), "a background read: not waited for")
 
@@ -1751,7 +1751,7 @@ class TestInsideEarth(unittest.TestCase):
         # a window the painter could not plan (its data not there yet): the builds running now are not kept
         before = revisit.faults()
         course = st.current().paint
-        k = max(st.wins) + 50 if st.wins else 999
+        k = max(kk for _c, kk in st.wins) + 50 if st.wins else 999
         st.plan_failed[("w", k, False)] = __import__("time").monotonic()
         self.assertIsNone(st.window(self.md, course, k, "background"))
         self.assertGreater(revisit.faults(), before, "marked: not kept")
@@ -1781,6 +1781,84 @@ class TestInsideEarth(unittest.TestCase):
         full = st.roads_for(self.md, md_key, base, "demand")
         self.assertTrue(any(str(i).startswith(self.earthpatch.courseroads.ID_PREFIX) for i in full.ids),
                         "the next read: the track (the first not remembered)")
+
+    def _roads_base(self, x=800):
+        import copy
+        st = self.earthpatch.state()
+        key = self.mapcells.cell_of(*ll(x, 0))
+        md_key = __import__("mapdata")._key(key)
+        with st.lock:
+            st.merged.clear()
+        base = st.orig_cell(self.md, key, ("roads",), "demand").layers.get("roads")
+        fresh = copy.copy(base)             # (a layer decoded again: another object, the same rows)
+        fresh.__dict__ = dict(base.__dict__)
+        fresh.__dict__.pop("_bnge_short", None)
+        for f in (base, fresh):             # (as the map data whole: the test world's is a stand-in on 1.11.4+)
+            f.__dict__.pop("_bnge_fallback", None)
+        return st, md_key, base, fresh
+
+    def test_roads_with_the_track_say_what_theirs_say(self):
+        """(1.7.36) The roads layer with the track says what BeamNG.Earth's says of being whole: its stand-in mark
+        (_bnge_fallback: no grade separation, bridge alignment or plan kept on it) and its short mark, one holder for
+        both (BeamNG.Earth 1.11.4 marks the layer it was handed and looks at the one it keeps): a mark on the layer with
+        the track is seen on BeamNG.Earth's, which it then decodes again."""
+        st, md_key, base, _ = self._roads_base()
+        base.__dict__.pop("_bnge_short", None)
+        out = st.roads_for(self.md, md_key, base, "demand")
+        self.assertIsNot(out, base, "the track is there")
+        self.assertIs(out.__dict__["_bnge_short"], base.__dict__["_bnge_short"], "one short holder")
+        __import__("roads")._mark(out.__dict__) if hasattr(__import__("roads"), "_mark") else \
+            out.__dict__["_bnge_short"].__setitem__(0, 1.0)
+        self.assertIsNotNone(base.__dict__["_bnge_short"][0], "marked on the layer with the track: seen on theirs")
+        base.__dict__["_bnge_short"][0] = None
+        with st.lock:
+            st.merged.clear()
+        base.__dict__["_bnge_fallback"] = 123.0
+        try:
+            out = st.roads_for(self.md, md_key, base, "demand")
+            self.assertEqual(out.__dict__.get("_bnge_fallback"), 123.0, "a stand-in's: one too")
+            again = st.roads_for(self.md, md_key, base, "demand")
+            self.assertIsNot(again, out, "a stand-in's not remembered (decoded again when the data comes)")
+        finally:
+            base.__dict__.pop("_bnge_fallback", None)
+
+    def test_roads_with_the_track_remembered_for_that_layer_only(self):
+        """(1.7.36) The roads layer with the track is remembered with the decoded layer it was made from and served
+        again only for that very layer: BeamNG.Earth 1.11.4 decodes a cell's roads again when the map data comes in
+        after a stand-in, when it was made short of something and when its joined tags move on."""
+        st, md_key, base, fresh = self._roads_base()
+        out = st.roads_for(self.md, md_key, base, "demand")
+        self.assertIs(st.roads_for(self.md, md_key, base, "demand"), out, "the same layer: remembered")
+        out2 = st.roads_for(self.md, md_key, fresh, "demand")
+        self.assertIsNot(out2, out, "decoded again: made again from it")
+        self.assertTrue(any(str(i).startswith(self.earthpatch.courseroads.ID_PREFIX) for i in out2.ids))
+        self.assertIs(out2.__dict__["_bnge_short"], fresh.__dict__["_bnge_short"], "with that layer's marks")
+        fresh._road_revision = getattr(fresh, "_road_revision", 0) + 1      # (lane tags joined in place later)
+        self.assertIsNot(st.roads_for(self.md, md_key, fresh, "demand"), out2, "its rows joined again: made again")
+
+    def test_buildings_off_the_course_say_what_theirs_say(self):
+        """(1.7.36) The buildings layer without the course's buildings: the stand-in and short marks of the layer it
+        was made from (one short holder), and remembered for that very layer only."""
+        import copy
+        st = self.earthpatch.state()
+        key = self.mapcells.cell_of(*ll(800, 0))
+        f = st.orig_cell(self.md, key, ("buildings",), "demand").layers["buildings"]
+        md_key = __import__("mapdata")._key(key)
+        with st.lock:
+            st.bld.clear()
+        f.__dict__.pop("_bnge_short", None)
+        out = self.earthpatch._buildings_for(st, self.md, md_key, f, "buildings")
+        self.assertIsNot(out, f, "a building on the course left out")
+        self.assertIs(out.__dict__["_bnge_short"], f.__dict__["_bnge_short"], "one short holder")
+        self.assertIs(self.earthpatch._buildings_for(st, self.md, md_key, f, "buildings"), out, "remembered")
+        g = copy.copy(f)
+        g.__dict__ = {k: v for k, v in f.__dict__.items() if k != "_bnge_short"}
+        g.__dict__["_bnge_fallback"] = 5.0
+        out2 = self.earthpatch._buildings_for(st, self.md, md_key, g, "buildings")
+        self.assertIsNot(out2, out, "another decoded layer: made again")
+        self.assertEqual(out2.__dict__.get("_bnge_fallback"), 5.0, "a stand-in's: one too")
+        self.assertIsNot(self.earthpatch._buildings_for(st, self.md, md_key, g, "buildings"), out2,
+                         "a stand-in's not remembered")
 
     def test_block_cache_kept_per_ground(self):
         """BeamNG.Earth 1.10's graded block cache (blockcache.py: graded terrain blocks kept on disk by their settings):
@@ -1892,7 +1970,7 @@ class TestInsideEarth(unittest.TestCase):
         self.assertTrue(all(m >= ll(4000, 0)[1] - 0.003 for m in mid), "ahead (east) first")
         with st.lock:
             for k in order:
-                st.wins.pop(k, None)
+                st.wins.pop((course.cid, k), None)
         for k in order:
             p = os.path.join(self.paintfile.windows_dir(course.cid), f"w{k:06d}.json")
             if os.path.exists(p):
@@ -1911,8 +1989,8 @@ class TestInsideEarth(unittest.TestCase):
 
     def _fresh_window(self, st, course, k):
         with st.lock:
-            st.wins.pop(k, None)
-            st.rwins.pop(k, None)
+            st.wins.pop((course.cid, k), None)
+            st.rwins.pop((course.cid, k), None)
             for key in [key for key in st.plan_failed if key[1] == k]:
                 st.plan_failed.pop(key, None)
         for what in ("w", "r"):
@@ -1921,6 +1999,29 @@ class TestInsideEarth(unittest.TestCase):
                 if os.path.exists(q):
                     os.unlink(q)
         return os.path.join(self.paintfile.windows_dir(course.cid), f"w{k:06d}.json")
+
+    def test_windows_remembered_per_course(self):
+        """(1.7.36) A window remembered for one course is never served for another's window of the same number: a build
+        of the course before, still running when the course changed, kept its window after the change cleared them
+        (the window memo was keyed by number only; seen in a test as another course's track pieces)."""
+        from gpsd import courseroads as cr_
+        st = self.earthpatch.state()
+        live = st.current().paint
+        other = cr_.Course(list(zip(live.lat, live.lon)), live.scale * 1.002, "Other test", live.tv)
+        self.assertNotEqual(other.cid, live.cid)
+        k = 2
+        with st.lock:
+            st.wins[(other.cid, k)] = [{"id": "~egps-other", "ll": []}]
+            st.rwins[(other.cid, k)] = {"algo": "other"}
+        try:
+            got = st.window(self.md, live, k, "demand")
+            self.assertTrue(got and all(not str(p.get("id")).startswith("~egps-other") for p in got),
+                            "the live course's own window")
+            self.assertNotEqual(st.relief_window(self.md, live, k, "peek"), {"algo": "other"}, "and relief window")
+        finally:
+            with st.lock:
+                st.wins.pop((other.cid, k), None)
+                st.rwins.pop((other.cid, k), None)
 
     def test_a_build_waits_for_the_window_it_needs(self):
         """(1.7.10, the user 2026-11-10: steps and walls where ground built without the course's track met ground built

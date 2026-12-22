@@ -247,7 +247,8 @@ class _State:
         self.checked = -1e9
         self.mtime = None
         self.course = None          # courseroads.Course or None
-        self.wins = {}              # k -> pieces
+        self.wins = {}              # (course id, k) -> pieces (1.7.36: the course's id too: a build of the course
+#                                     before kept its window after a change of course, in the new one's place)
         self.plan_failed = {}       # (what, k, demand) -> time: a window not to be had then (_planned)
         self.plan_locks = {}        # (what, k) -> this process's lock while it plans the window
         self.merged = OrderedDict()  # (cell key str, cid) -> Features
@@ -260,7 +261,7 @@ class _State:
                       "bridges_flat": 0, "walls_cut": 0, "ruts": 0, "relief_windows": 0, "relief_points": 0,
                       "bank_points": 0, "surface_points": 0, "rocks": 0,
                       "trees_off": 0}
-        self.rwins = {}             # k -> relief profile (relief.window_profile)
+        self.rwins = {}             # (course id, k) -> relief profile (relief.window_profile)
         self.md = None              # the map data last read (the blocks' surfaces: install_surfaces)
         self.rock_cells = OrderedDict()     # (cell, course key) -> vegetation Items with the boulders added
         self.clear_cells = OrderedDict()    # (cell, course key) -> vegetation Items with nothing on the track
@@ -593,9 +594,10 @@ class _State:
         when not planned yet): for the road tiles' workers, which must not wait on the ground (planning a window asks
         for elevation, from the block process, which may itself be waiting on those road tiles: 1.6.4's road tiles
         hung so, the user 2026-10-29). A demand read (a build of the ground) waits for it (_planned)."""
+        rk = (course.cid, k)
         with self.lock:
-            if k in self.rwins:
-                return self.rwins[k]
+            if rk in self.rwins:
+                return self.rwins[rk]
         if kind == "peek":
             prof = _pinned(course, f"r{k:06d}.json", relief.ALGO)
             if prof is None:
@@ -603,12 +605,12 @@ class _State:
                 if not (isinstance(prof, dict) and prof.get("algo") == relief.ALGO):
                     return None
             with self.lock:
-                self.rwins[k] = prof
+                self.rwins[rk] = prof
             return prof
         pinned = _pinned(course, f"r{k:06d}.json", relief.ALGO)
         if pinned is not None:
             with self.lock:
-                self.rwins[k] = pinned
+                self.rwins[rk] = pinned
             return pinned
 
         def valid(prof):
@@ -636,7 +638,7 @@ class _State:
         prof = self._planned("r", k, kind, path, valid, make, wait)
         if prof is not None:
             with self.lock:
-                self.rwins[k] = prof
+                self.rwins[rk] = prof
         return prof
 
     def _planned(self, what, k, kind, path, valid, make, wait=None):
@@ -1160,9 +1162,10 @@ class _State:
 
     # -- windows ---------------------------------------------------------------------------------------------------
     def window(self, md, course, k, kind, wait=None):
+        wk = (course.cid, k)
         with self.lock:
-            if k in self.wins:
-                return self.wins[k]
+            if wk in self.wins:
+                return self.wins[wk]
         ps = _pinned(course, f"w{k:06d}.json", courseroads.ALGO)
         if ps is None:
             def valid(obj):
@@ -1182,7 +1185,7 @@ class _State:
             if ps is None:
                 return None
         with self.lock:
-            self.wins[k] = ps["pieces"]
+            self.wins[wk] = ps["pieces"]
         return ps["pieces"]
 
     def pieces_off_paved(self, md, ps):
@@ -1248,14 +1251,15 @@ class _State:
         base0 = base
         # (BeamNG.Earth 1.7 joins OpenStreetMap's railway tags to a decoded roads layer when they come, maybe after it
         # was first read: a merge made before them is made again)
-        sig = (tuple(sorted(base.attrs)), base.__dict__.get("_rails_built"),
-               base.__dict__.get("_lanes_built")) if base is not None else None
+        # (1.7.36: and its OSM road tags and lane rows' revision, joined in place after a first read too: 1.11,
+        # roadlanes.invalidate)
+        sig = (tuple(sorted(base.attrs)), base.__dict__.get("_rails_built"), base.__dict__.get("_lanes_built"),
+               base.__dict__.get("_osm_built"), base.__dict__.get("_road_revision", 0)) if base is not None else None
         mk = (str(key), plan.key, sig)
         with self.lock:
-            got = self.merged.get(mk)
-            if got is not None:
-                self.merged.move_to_end(mk)
-                return got
+            got = _memo_get(self.merged, mk, base)  # (only for this very decoded layer: _memo_get)
+        if got is not None:
+            return got
         bounds = key.bounds()
         ps, complete = [], True
         flat_ids = ()
@@ -1347,10 +1351,8 @@ class _State:
             _fault()
         if complete:                            # (a window that failed is tried again later: not kept)
             with self.lock:
-                self.merged[mk] = out
+                _memo_put(self.merged, mk, base0, out)
                 self.stats["cells"] += 1
-                while len(self.merged) > MEMO:
-                    self.merged.popitem(last=False)
         return out
 
 
@@ -1358,9 +1360,52 @@ class _State:
 # layer made with the course's track (1.7: OpenStreetMap's railway nodes, for the level crossings' gates and lights).
 # Memos of the layer's rows (_lonlat_boxes, _bridge_ends, _gs_rows, ...) stay behind: the new layer has more rows.
 CARRY = ("_rail_nodes", "_rails_built", "_lanes_built",
-         "_bnge_neighbours")    # (1.8: the eight cells round it, BeamNG.Earth's own layers: a road's lanes and bridge
+         "_bnge_neighbours",    # (1.8: the eight cells round it, BeamNG.Earth's own layers: a road's lanes and bridge
 #                                 ranges from its copy in its home cell, roads.home_copy; the same for a layer with the
 #                                 track as for BeamNG.Earth's own, or a road's bridge came out twice at two heights)
+         "_bnge_fallback",      # (1.10+: the layer is a stand-in decoded when the map data could not be had, since
+#                                 when: BeamNG.Earth keeps no grade separation, bridge alignment or plan made on one,
+#                                 gradesep / buildings / admit; 1.7.36: the layer with the track is one too)
+         "_bnge_joins",         # (1.11.4: the generation of the tags joined to its rows, gradesep._mixed)
+         "_osm_built",          # (1.11: the OSM road tags' build joined to its rows, mapdata.roads_complete)
+         "_sign_nodes")         # (1.11.4: OSM's sign nodes, the signposts; as lanesections.KEPT carries them)
+
+
+def _share_marks(base, out):
+    """(1.7.36) What says whether a decoded layer was whole, from base (BeamNG.Earth's) onto out (made from it with
+    the course): its stand-in mark (_bnge_fallback: decoded when the map data could not be had, since when), and its
+    short mark (_bnge_short): BeamNG.Earth 1.11.4 marks a layer something was made short on (roads._mark, a one-slot
+    holder) and decodes it again STAND_IN_S later (mapdata._layer_stale), looking at the layer it keeps (base), while
+    its roads and buildings code marks the layer it was handed (out). One holder for both, so a mark on either is seen
+    on both: the decode again happens, and nothing made on either keeps a facts key (roads._fact_cell)."""
+    if base is None or out is None or out is base:
+        return
+    if "_bnge_fallback" in base.__dict__:
+        out.__dict__["_bnge_fallback"] = base.__dict__["_bnge_fallback"]
+    out.__dict__["_bnge_short"] = base.__dict__.setdefault("_bnge_short", [None])
+
+
+def _memo_get(memo, mk, base):
+    """memo's layer made from base under mk, or None: (1.7.36) kept with the decoded layer it was made from and
+    used only for that very layer: BeamNG.Earth 1.11.4 decodes a cell's layer again when the map data comes in after a
+    stand-in, when it was made short of something and when its joined tags move on, and a layer made from the older
+    one is never served for it. The caller holds the lock."""
+    got = memo.get(mk)
+    if got is None or got[0] is not base:
+        return None
+    memo.move_to_end(mk)
+    return got[1]
+
+
+def _memo_put(memo, mk, base, out):
+    """Keeps out (made from base) under mk unless base is a stand-in (decoded again: _memo_get), MEMO at most. The
+    caller holds the lock."""
+    if base is not None and base.__dict__.get("_bnge_fallback") is not None:
+        return
+    memo[mk] = (base, out)
+    memo.move_to_end(mk)
+    while len(memo) > MEMO:
+        memo.popitem(last=False)
 
 
 def _carry(base, out, md, key, tag="-"):
@@ -1374,6 +1419,7 @@ def _carry(base, out, md, key, tag="-"):
     for k in CARRY:
         if k in base.__dict__:
             out.__dict__[k] = base.__dict__[k]
+    _share_marks(base, out)
     cid = base.__dict__.get("_bnge_cell")
     if isinstance(cid, tuple) and len(cid) >= 3:
         out.__dict__["_bnge_cell"] = (cid[0], f"{cid[1]}+egps-{tag}") + tuple(cid[2:])
@@ -1392,10 +1438,9 @@ def _buildings_for(st, md, key, f, layer):
         return f
     mk = (str(key), layer, plan.key)
     with st.lock:
-        got = st.bld.get(mk)
-        if got is not None:
-            st.bld.move_to_end(mk)
-            return got
+        got = _memo_get(st.bld, mk, f)
+    if got is not None:
+        return got
     out = f
     off = set()
     for c in plan.clearing:
@@ -1407,12 +1452,11 @@ def _buildings_for(st, md, key, f, layer):
     if off:
         keep = np.setdiff1d(np.arange(len(f)), np.asarray(sorted(off), np.int64))
         out = corridor.subset(st.mapgeom, f, keep)
+        _share_marks(f, out)                    # (1.7.36: whole or not, as the layer it was made from)
         with st.lock:
             st.stats["buildings_off"] += len(off)
     with st.lock:
-        st.bld[mk] = out
-        while len(st.bld) > MEMO:
-            st.bld.popitem(last=False)
+        _memo_put(st.bld, mk, f, out)
     return out
 
 
@@ -2980,12 +3024,12 @@ def prefetch_once(st, md, limit=None):
         kind = "demand" if urgent else "background"
         did = False
         with st.lock:
-            done = k in st.wins
+            done = (course.cid, k) in st.wins
         if not done and not os.path.exists(os.path.join(wdir, f"w{k:06d}.json")):
             did = st.window(md, course, k, kind, wait=False) is not None
         if rough:
             with st.lock:
-                rdone = k in st.rwins
+                rdone = (course.cid, k) in st.rwins
             if not rdone and not os.path.exists(os.path.join(wdir, f"r{k:06d}.json")):
                 did = (st.relief_window(md, course, k, kind, wait=False) is not None) or did
         if did:

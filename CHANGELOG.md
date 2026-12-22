@@ -3,6 +3,25 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.36 (2026-12-21)
+
+- **Made for BeamNG.Earth 1.11.6.** The .exe has BeamNG.Earth 1.11.6 inside (with 1.11.4's and 1.11.5's changes: road
+  plans made only on your computer, BeamMP plan sharing restarted, New Zealand's look, interface languages, young
+  trees you can drive through and many fixes), and a source install downloads 1.11.6. Every hook the course painter
+  puts into BeamNG.Earth was checked against 1.11.6; the tests pass on 1.11.6, 1.11.4 and 1.10.1.
+- **Roads with the course rebuilt when their map data comes in.** From 1.11.4 BeamNG.Earth builds a place's roads
+  again when the map data it first had was incomplete: a stand-in while a download failed, or road tags joined
+  later. The roads layer with the course's track (and the buildings layer without the buildings on the track) did
+  not say it was made from incomplete data, and the course painter kept serving its first copy after BeamNG.Earth
+  had the real data. Now each says what the layer it was made from says, and is made again from the new one, so
+  those places get their real roads with a course loaded too.
+- **No track pieces of a course you just left.** The painter remembered each stretch of the track by its number only.
+  Right after you changed course, a build still running for the old one could leave a stretch of the old course's
+  track in the new one's place. Each stretch is now remembered with its course.
+- The course's ground is unchanged (version 26), but BeamNG.Earth 1.11.4 to 1.11.6 build roads again from scratch
+  and restart BeamMP plan sharing, so everyone on a BeamMP server should update together (server hosts: replace the
+  server files too). The first drive after updating is slower, once.
+
 ## 1.7.35 (2026-12-10)
 
 - **Made for BeamNG.Earth 1.11.3.** The .exe has BeamNG.Earth 1.11.3 inside, and a source install downloads 1.11.3.

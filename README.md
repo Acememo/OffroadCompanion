@@ -678,7 +678,7 @@ and BeamNG.drive started once.
    (you get `BeamNG.Earth\OffroadCompanion\...`). It is not a game mod: do not put it in `mods`.
 2. Run `OffroadCompanion\setup_offroad_companion.bat` once (Linux: `OffroadCompanion/setup_offroad_companion.sh`). It:
    - uses the BeamNG.Earth folder it is in (nothing is downloaded), when that is a version Offroad Companion works with
-     (1.11.3, 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1, 1.6.0 or 1.5.x); otherwise it downloads the source of **BeamNG.Earth 1.11.3-beta**, the version this
+     (1.11.6, 1.11.5, 1.11.4, 1.11.3, 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1, 1.6.0 or 1.5.x); otherwise it downloads the source of **BeamNG.Earth 1.11.6-beta**, the version this
      release is made for, next to it, never simply the newest (a newer BeamNG.Earth may change what the course painter
      hooks into). If the download fails it prints the address of that release's zip to fetch by hand (then
      `setup_offroad_companion.bat --zip PATH`);
@@ -706,7 +706,7 @@ folder is renamed `companion (old - now OffroadCompanion)`: delete it when you l
 
 ### BeamNG.Earth 1.11, 1.10, 1.8, 1.7, 1.6 and BeamMP
 
-Works with BeamNG.Earth 1.11.3 (the version the .exe has inside), 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1
+Works with BeamNG.Earth 1.11.6 (the version the .exe has inside), 1.11.5, 1.11.4, 1.11.3, 1.10.1, 1.10.0, 1.9.1, 1.9.0, 1.8.2, 1.8.1, 1.8.0, 1.7.3, 1.7.2, 1.7.1, 1.7.0, 1.6.3, 1.6.2, 1.6.1
 and 1.6.0 (and 1.5.x). With 1.11:
 
 - 1.11 makes the ground's colours itself by default (**Ground: Generated** on the Graphics page) instead of downloading
@@ -716,6 +716,11 @@ and 1.6.0 (and 1.5.x). With 1.11:
   trees cleared off one course's track never come back on another course, or with no course.
 - 1.11 has no compute sharing (another computer on your network building far tiles), so there is nothing for the
   course painter to keep apart there.
+- From 1.11.4 BeamNG.Earth builds a place's roads again when the map data it first had was incomplete (a stand-in
+  while a download failed, or tags joined later). The roads and buildings the course painter hands it with the track
+  say the same of themselves as BeamNG.Earth's own, so those rebuilds happen with a course loaded too.
+- From 1.11.5 BeamNG.Earth plans every place's roads on your computer and takes no plans from its shared archive, and
+  its BeamMP plan sharing starts again: players on 1.11.4 or earlier share with none on 1.11.5 or later.
 - 1.11 turns several Experimental features on by default (Winter, Road signs, Guard rails at drops, Rock faces in deep
   road cuts, among others). On a BeamMP server, keep the Experimental page the same on every computer, as before.
 
