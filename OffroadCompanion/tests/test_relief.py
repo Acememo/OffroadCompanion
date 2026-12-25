@@ -779,3 +779,57 @@ class TestTerrain25(unittest.TestCase):
         from gpsd import terrain
         self.assertIn(cr.PAVED_GAP_TV, terrain.VERSIONS)
         self.assertGreaterEqual(terrain.VERSION, cr.PAVED_GAP_TV)
+
+
+class TestNearSegments(unittest.TestCase):
+    """(1.7.40, the user 2026-12-24: "it places the texture but does not modify the terrain") BeamNG.Earth 1.11 draws
+    its roads as a point every 3 m: ~10 000 dirt road segments a map cell, every one against every sample of a block
+    took minutes of its grading (two block processes stuck 4 minutes in dirt_carry, BeamNG.Earth's dump). The grid
+    search answers as all against all to the bit (the ground the same: terrain versions made before kept)."""
+
+    @staticmethod
+    def full(px, py, ax, ay, vx, vy, L, hws):
+        best = np.full(len(px), np.inf)
+        seg = np.zeros(len(px), np.int64)
+        for j0 in range(0, len(ax), 64):
+            j1 = min(len(ax), j0 + 64)
+            t = np.clip(((px[:, None] - ax[None, j0:j1]) * vx[None, j0:j1] + (py[:, None] - ay[None, j0:j1]) *
+                         vy[None, j0:j1]) / (L[None, j0:j1] ** 2), 0.0, 1.0)
+            ex = px[:, None] - (ax[None, j0:j1] + t * vx[None, j0:j1])
+            ey = py[:, None] - (ay[None, j0:j1] + t * vy[None, j0:j1])
+            dist = np.hypot(ex, ey) - hws[None, j0:j1]
+            jj = dist.argmin(axis=1)
+            r = np.arange(len(px))
+            better = dist[r, jj] < best
+            best = np.where(better, dist[r, jj], best)
+            seg = np.where(better, j0 + jj, seg)
+        return best, seg
+
+    def test_as_all_against_all(self):
+        rng = np.random.default_rng(3)
+        # dirt roads drawn as BeamNG.Earth 1.11 does: a point every 3 m, wandering; one drawn twice (ties)
+        roads = []
+        for _ in range(12):
+            n = 300
+            h = np.cumsum(rng.normal(0, 0.15, n)) + rng.uniform(0, 6.3)
+            p = np.c_[np.cumsum(3.0 * np.cos(h)), np.cumsum(3.0 * np.sin(h))] + rng.uniform(-400, 400, 2)
+            roads.append(np.c_[p[:-1], p[1:]])
+        roads.append(roads[0].copy())
+        S = np.concatenate(roads)
+        ax, ay = S[:, 0], S[:, 1]
+        vx, vy = S[:, 2] - ax, S[:, 3] - ay
+        L = np.maximum(np.hypot(vx, vy), 1e-9)
+        hws = rng.choice([1.5, 2.5, 3.0], len(S))
+        pick = rng.choice(len(S), 4000)
+        f = rng.random(4000)
+        px = np.r_[ax[pick] + f * vx[pick] + rng.normal(0, 3, 4000), ax[:300], rng.uniform(-800, 800, 2000)]
+        py = np.r_[ay[pick] + f * vy[pick] + rng.normal(0, 3, 4000), ay[:300], rng.uniform(-800, 800, 2000)]
+        b0, s0 = self.full(px, py, ax, ay, vx, vy, L, hws)
+        b1, s1 = rf.near_segments(px, py, ax, ay, vx, vy, L, hws, rf.DIRT_CARRY_SIDE_M)
+        c = b0 < rf.DIRT_CARRY_SIDE_M
+        self.assertGreater(c.sum(), 2000)
+        self.assertTrue(np.array_equal(b0[c], b1[c]), "the same distances, to the bit")
+        self.assertTrue(np.array_equal(s0[c], s1[c]), "the same segments, the earliest on a tie")
+        self.assertFalse((b1[~c] < rf.DIRT_CARRY_SIDE_M).any(), "none within reach that is not")
+        self.assertEqual(rf.near_segments(px[:0], py[:0], ax, ay, vx, vy, L, hws, 2.0)[0].shape, (0,))
+        self.assertTrue(np.isinf(rf.near_segments(px, py, ax[:0], ay[:0], vx[:0], vy[:0], L[:0], hws[:0], 2.0)[0]).all())

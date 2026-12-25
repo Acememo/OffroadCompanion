@@ -3,6 +3,20 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.40 (2026-12-24)
+
+- **The course's ground shaped again, in seconds instead of minutes.** Ahead of the car you only got the track's
+  texture on BeamNG.Earth's provisional ground: no cut track, no relief, nothing to drive on but flat ground. Graded
+  blocks came minutes late or not at all. BeamNG.Earth 1.11 draws its roads with a point every 3 m, so a map cell
+  holds about 10,000 dirt road segments. Where the course crosses a dirt road, the painter carries the track's
+  relief into it, and to find which dirt road each sample of the ground is on, it checked every sample against
+  every segment: billions of checks for one block. In the user's log, blocks waited 30 s to over 4 minutes, and
+  BeamNG.Earth stopped two stuck block processes. The painter now checks each sample only against the dirt roads
+  within reach of it: one strip of a block takes 0.01 s instead of about 36 s on the user's roads. The answer is
+  the same to the last bit, so the ground itself doesn't change (no new terrain version, BeamMP stays in step).
+- 1.7.39's diagnosis was wrong: putting the saved ground back didn't help, because the time went into this search.
+  That change stays (it was still right to keep the saved ground).
+
 ## 1.7.39 (2026-12-24)
 
 - **Graded ground near the car again, as fast as 1.7.37.** 1.7.38 also renamed the folder of the course's saved ground

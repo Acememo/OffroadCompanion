@@ -1007,6 +1007,63 @@ DIRT_CARRY_SIDE_M = 2.0
 DIRT_CROSS_MIN_DEG = 25.0
 
 
+NEAR_CELL_M = 16.0
+
+
+def near_segments(px, py, ax, ay, vx, vy, L, hws, reach):
+    """Per point (px, py): the least distance past a segment's half width hws (from a to a + v, length L) and that
+    segment, exact for every point within reach of one (the rest: inf, or some distance no less than reach). As every
+    point against every segment, the earliest on a tie, but against only the segments of its NEAR_CELL_M square that
+    reach it (1.7.40: BeamNG.Earth 1.11 draws its roads as a point every 3 m, ~10 000 dirt road segments a map cell; all
+    against all, a block's grading took minutes, the user 2026-12-24: "it places the texture but does not modify the
+    terrain"). Each pair's distance is the same arithmetic as before, so the ground is the same to the bit."""
+    n = len(px)
+    best = np.full(n, np.inf)
+    seg = np.zeros(n, np.int64)
+    if not n or not len(ax):
+        return best, seg
+    ext = hws + reach + 1.0                       # (a point within reach of a segment is within ext of its box)
+    g = NEAR_CELL_M
+    ox, oy = float(np.min(px)), float(np.min(py))
+    pcx = np.floor((px - ox) / g).astype(np.int64)
+    pcy = np.floor((py - oy) / g).astype(np.int64)
+    nx_, ny_ = int(pcx.max()) + 1, int(pcy.max()) + 1
+    sx0 = np.floor((np.minimum(ax, ax + vx) - ext - ox) / g).astype(np.int64)
+    sx1 = np.floor((np.maximum(ax, ax + vx) + ext - ox) / g).astype(np.int64)
+    sy0 = np.floor((np.minimum(ay, ay + vy) - ext - oy) / g).astype(np.int64)
+    sy1 = np.floor((np.maximum(ay, ay + vy) + ext - oy) / g).astype(np.int64)
+    keep = np.flatnonzero((sx1 >= 0) & (sx0 < nx_) & (sy1 >= 0) & (sy0 < ny_))
+    if not len(keep):
+        return best, seg
+    sx0, sx1 = np.clip(sx0[keep], 0, nx_ - 1), np.clip(sx1[keep], 0, nx_ - 1)
+    sy0, sy1 = np.clip(sy0[keep], 0, ny_ - 1), np.clip(sy1[keep], 0, ny_ - 1)
+    # (cell, segment) for every square each segment's box covers
+    wx, wy = sx1 - sx0 + 1, sy1 - sy0 + 1
+    cnt = wx * wy
+    sj = np.repeat(keep, cnt)
+    k = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    cell = (np.repeat(sx0, cnt) + k % np.repeat(wx, cnt)) * ny_ + np.repeat(sy0, cnt) + k // np.repeat(wx, cnt)
+    o = np.lexsort((sj, cell))
+    cell, sj = cell[o], sj[o]
+    # (point, segment) for every segment of each point's square
+    pc = pcx * ny_ + pcy
+    lo = np.searchsorted(cell, pc, "left")
+    m = np.searchsorted(cell, pc, "right") - lo
+    if not m.sum():
+        return best, seg
+    pi = np.repeat(np.arange(n), m)
+    j = sj[np.repeat(lo, m) + (np.arange(int(m.sum())) - np.repeat(np.cumsum(m) - m, m))]
+    t = np.clip(((px[pi] - ax[j]) * vx[j] + (py[pi] - ay[j]) * vy[j]) / (L[j] ** 2), 0.0, 1.0)
+    ex = px[pi] - (ax[j] + t * vx[j])
+    ey = py[pi] - (ay[j] + t * vy[j])
+    dist = np.hypot(ex, ey) - hws[j]
+    o = np.lexsort((j, dist, pi))                 # (each point's least distance first, the earliest segment on a tie)
+    first = o[np.r_[True, pi[o][1:] != pi[o][:-1]]]
+    best[pi[first]] = dist[first]
+    seg[pi[first]] = j[first]
+    return best, seg
+
+
 def dirt_carry(course, profiles, lat, lon, dz, ends, hws, relief_fn, near=None):
     """dz (the relief at the points, any shape) with the track's relief carried into the dirt roads the course crosses
     (DIRT_CARRY_*): ends (M, 4) lon0, lat0, lon1, lat1 of those dirt roads' segments (BeamNG.Earth's, not the course's
@@ -1028,26 +1085,11 @@ def dirt_carry(course, profiles, lat, lon, dz, ends, hws, relief_fn, near=None):
     px, py = pl.xy(lat[idx], lon[idx])
     ax, ay = pl.xy(ends[:, 1], ends[:, 0])
     bx, by = pl.xy(ends[:, 3], ends[:, 2])
-    # each point's nearest dirt road segment, and how far off its middle it is (only within its carriageway + the side
-    # blend: the rest of the ground is the relief's own)
+    # each point's nearest dirt road segment, and how far past its carriageway it is (only within the side blend: the
+    # rest of the ground is the relief's own)
     vx, vy = bx - ax, by - ay
     L = np.maximum(np.hypot(vx, vy), 1e-9)
-    best = np.full(len(idx), np.inf)
-    seg = np.zeros(len(idx), np.int64)
-    side = np.zeros(len(idx))
-    for j0 in range(0, len(ends), 64):
-        j1 = min(len(ends), j0 + 64)
-        t = np.clip(((px[:, None] - ax[None, j0:j1]) * vx[None, j0:j1] + (py[:, None] - ay[None, j0:j1]) * vy[None, j0:j1])
-                    / (L[None, j0:j1] ** 2), 0.0, 1.0)
-        ex = px[:, None] - (ax[None, j0:j1] + t * vx[None, j0:j1])
-        ey = py[:, None] - (ay[None, j0:j1] + t * vy[None, j0:j1])
-        dist = np.hypot(ex, ey) - hws[None, j0:j1]            # (past the carriageway's edge)
-        jj = dist.argmin(axis=1)
-        r = np.arange(len(idx))
-        better = dist[r, jj] < best
-        best = np.where(better, dist[r, jj], best)
-        seg = np.where(better, j0 + jj, seg)
-        side = np.where(better, np.hypot(ex[r, jj], ey[r, jj]), side)
+    best, seg = near_segments(px, py, ax, ay, vx, vy, L, hws, DIRT_CARRY_SIDE_M)
     cand = np.flatnonzero(best < DIRT_CARRY_SIDE_M)
     if not len(cand):
         return out.reshape(shape)
