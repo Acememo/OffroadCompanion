@@ -3,6 +3,16 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.37 (2026-12-24)
+
+- **Terrain loads again with a course.** With a course loaded, the ground near the course could stay ungraded or not
+  load at all: far scenery, road tiles and the graded ground failed one after another. The course painter marks the
+  track's road descriptions with a type of its own, so BeamNG.Earth's grading can tell the track from mapped dirt
+  roads. BeamNG.Earth 1.11 saves road descriptions to disk through its native code, which only accepts its own type,
+  and it refused every one with the track in it: 44,467 failures in 15 minutes in the user's log of 2026-12-24.
+  Descriptions BeamNG.Earth saves now go as its own type, and the painter marks them again whenever they are read.
+  The same failure was possible with 1.7.35 on BeamNG.Earth 1.11.3.
+
 ## 1.7.36 (2026-12-21)
 
 - **Made for BeamNG.Earth 1.11.6.** The .exe has BeamNG.Earth 1.11.6 inside (with 1.11.4's and 1.11.5's changes: road

@@ -1797,6 +1797,31 @@ class TestInsideEarth(unittest.TestCase):
             f.__dict__.pop("_bnge_fallback", None)
         return st, md_key, base, fresh
 
+    def test_course_specs_kept_as_beamng_earths(self):
+        """(1.7.37, the user 2026-12-24: "terrain not loading in") BeamNG.Earth keeps road specs on disk through its
+        native code (roads._specs_json: the road facts, the measured widths' specs, the plan cache's open ends), which
+        takes its own roads.Spec only: the course's track's specs (CourseSpec) raised TypeError there and failed every
+        graded block, far tile and road tile with the track. They are kept as plain specs, and marked again when read."""
+        import roads
+        ep = self.earthpatch
+        if not hasattr(roads, "_specs_json"):
+            self.skipTest("BeamNG.Earth without kept road specs")
+        st, md_key, base, _ = self._roads_base()
+        out = st.roads_for(self.md, md_key, base, "demand")
+        specs = roads.road_specs(out)
+        cls = ep.course_spec_class(roads)
+        marked = [i for i, s in enumerate(specs) if type(s) is cls]
+        self.assertTrue(marked, "the track's specs marked")
+        with self.assertRaises(TypeError, msg="BeamNG.Earth's own takes no CourseSpec (why the hook is there)"):
+            roads._specs_json._orig([specs[marked[0]]])
+        stored = roads._specs_json(specs)               # (hooked: no TypeError)
+        self.assertEqual(len(stored), len(specs))
+        back = roads._specs_load(stored)
+        self.assertTrue(all(type(s) is roads.Spec for s in back if s is not None), "read back: BeamNG.Earth's own")
+        self.assertEqual([tuple(s) for s in back if s is not None], [tuple(s) for s in specs if s is not None],
+                         "the same fields")
+        self.assertEqual(type(roads._spec_json(specs[marked[0]])), dict, "one spec too (the plan cache's ends)")
+
     def test_roads_with_the_track_say_what_theirs_say(self):
         """(1.7.36) The roads layer with the track says what BeamNG.Earth's says of being whole: its stand-in mark
         (_bnge_fallback: no grade separation, bridge alignment or plan kept on it) and its short mark, one holder for

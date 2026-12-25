@@ -1724,6 +1724,30 @@ def followed_rows(st, roadsmod, feats, specs):
     return got
 
 
+def install_spec_json(roadsmod, cls):
+    """(1.7.37) BeamNG.Earth keeps road specs on disk (roads._specs_json: the shared road facts, the measured widths'
+    specs, the plan cache's open ends) through its native code, which takes its own roads.Spec and nothing else: a
+    CourseSpec (course_spec_class, a subclass, the same fields) raised TypeError("a spec: a CourseSpec is outside the
+    road spec contract") there, failing every graded block, far tile, road tile and plan that had the course's track in
+    it (the user, 2026-12-24, BeamNG.Earth 1.11.6: "terrain not loading in", 44 467 times in 15 minutes). The specs it
+    keeps go as BeamNG.Earth's own Spec: the course's mark only matters in this process's grading, and road_specs marks
+    them again on every read, the ones read back from disk too. Once a process."""
+    orig = getattr(roadsmod, "_specs_json", None)
+    if orig is None or getattr(orig, "_earthgps", False):
+        return False
+    spec = roadsmod.Spec
+
+    def _specs_json(specs, *a, **kw):
+        specs = specs if type(specs) is list else list(specs)
+        if any(type(s) is cls for s in specs):
+            specs = [spec(*s) if type(s) is cls else s for s in specs]
+        return orig(specs, *a, **kw)
+    _specs_json._earthgps = True
+    _specs_json._orig = orig
+    roadsmod._specs_json = _specs_json
+    return True
+
+
 def install_course_grade(st):
     """BeamNG.Earth 1.8.2 wears its dirt roads (grading.dirt_bumps: potholes, broken patches, deep pits, 2.5 times as
     deep on a track; dirt_bank: a lean of up to 0.2 m per m; profile_sigma: a minor one smoothed over 2.5 m, not 8).
@@ -1781,6 +1805,7 @@ def install_course_grade(st):
         return orig_sigma(spec, *a, **kw)
 
     roadsmod.road_specs = road_specs
+    install_spec_json(roadsmod, cls)
     gradingmod.dirt_bumps, gradingmod.dirt_bank, gradingmod.profile_sigma = dirt_bumps, dirt_bank, profile_sigma
     gradingmod._egps_course_grade = True
     return True
