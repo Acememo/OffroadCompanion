@@ -230,6 +230,12 @@ Now nothing is narrower than about 6 m or changes over less than about 3 m: whoo
 in long swells, the windrows and the turns' sand as wide soft mounds, the banked corner a smooth bowl with its lip just
 past the edge, and the tallest places easing into their limit instead of flattening off.
 
+**Ground version 27** keeps version 26's ground, but where the course runs along a mapped dirt road the course's own
+track is laid along it too, on the dirt road's middle, at the course's width, easing on and off that line where the
+course joins or leaves the road. Before, the course used BeamNG.Earth's dirt road there, which BeamNG.Earth 1.11 draws
+as a faint sandy track shaped its own way: every hand-off between the two showed a seam and a step. Paved roads still
+carry the course on their own asphalt.
+
 **Ground version 26** keeps version 25's ground, but where a track run ends at a paved road 3 to 15 m above or below
 it (BeamNG.Earth digs paved roads down to their own smooth profile, metres into the hills, and takes a side road to
 the road's height only up to 6 m off), the track is brought to the road's height along a ramp, 10 % steep on average,

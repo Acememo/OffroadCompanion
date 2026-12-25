@@ -70,6 +70,14 @@ PAVED_GAP_M = 2.0
 # BeamNG.Earth's road plans, so its own grading cuts or fills the track's ramp, with its own banks), over
 # JUNCTION_TAPER_M or DEEP_JOIN_GRADE on average, whichever is longer. Replayed on the report: the track down to the
 # hairpin at 28 % at most, where it stood 6-7 m over it.
+# (terrain 27; the user, 2026-12-24, screenshots of the track turning pale and stepping down where the course runs along
+# a mapped dirt road: BeamNG.Earth 1.11 draws those as a faint sandy track, the course's own is dark and rutted, and
+# shaped otherwise: a seam and a lip at every hand-off) A dirt road the course follows (follow_rule) no longer covers
+# it: the course's own track is laid along it too, on the dirt road's middle (still one track, as the user asked on
+# 2026-10-22, now the course's), eased on and off that line over at most OVER_DIRT_RAMP samples (JOIN_SLOPE_M per
+# sample); a stretch of the dirt road shorter than MIN_RUN samples is not moved onto. Paved roads cover the course as
+# before.
+OVER_DIRT_TV = 27
 DEEP_JOIN_TV = 26
 DEEP_JOIN_REACH_M = 6.0      # m past BeamNG.Earth's carriageway edge a track run's end still joins it
 DEEP_JOIN_MIN_M = 3.0        # m: an end this close to the road's height is left to BeamNG.Earth's own snap and blend
@@ -465,6 +473,60 @@ def joins(paint, cidx, x, y, segs, at_start=True, at_end=True, paved_edge=False)
     return out, mx, my, frac, rhw
 
 
+def _paved(seg):
+    return not (len(seg) > 5 and not seg[5])
+
+
+def over_dirt(cidx, segs, at_start=True, at_end=True):
+    """(terrain 27) (flags, cidx): per sample, on a dirt road the course follows (cover_index's cidx, the road unpaved)
+    in a stretch of MIN_RUN samples or more (one touching the list's edge, not known to end there, counts). Pure."""
+    d = [j >= 0 and not _paved(segs[j]) for j in cidx]
+    n = len(d)
+    for a, b, v in _runs(d):
+        if v and b - a < MIN_RUN and (a > 0 or at_start) and (b < n or at_end):
+            d[a:b] = [False] * (b - a)
+    return d, list(cidx)
+
+
+def dirt_moves(dirt, x, y, tx, ty, segs):
+    """(terrain 27) Per sample the move (m: dx, dy lists) onto the middle of the dirt road it follows, sideways (across
+    the course's way tx, ty: never along it, so no sample slides back toward a road's end): the whole way inside a
+    stretch, eased (smoothstep) at each end where it comes on or goes off over one sample per JOIN_SLOPE_M of
+    the move there, at most OVER_DIRT_RAMP and half the stretch. dirt: over_dirt's. Pure (a sample looks at most
+    OVER_DIRT_RAMP samples either way)."""
+    flags, cidx = dirt
+    n = len(flags)
+    dx, dy = [0.0] * n, [0.0] * n
+    for a, b, v in _runs(flags):
+        if not v:
+            continue
+        fx, fy = [], []
+        for i in range(a, b):
+            px, py = foot(x[i], y[i], segs[cidx[i]])
+            nx, ny = -ty[i], tx[i]
+            side = (px - x[i]) * nx + (py - y[i]) * ny
+            fx.append(side * nx)
+            fy.append(side * ny)
+        half = max(1, (b - a) // 2)
+
+        def ramp(m_off):
+            return min(half, max(1, min(OVER_DIRT_RAMP, int(math.ceil(m_off / JOIN_SLOPE_M - 1e-9)))))
+        ms = ramp(math.hypot(fx[0], fy[0])) if a > 0 else 0         # (a stretch from the list's edge: no ease there,
+        me = ramp(math.hypot(fx[-1], fy[-1])) if b < n else 0       # its true end beyond the samples' reach)
+        for i in range(a, b):
+            f = 1.0
+            if ms:
+                f = min(f, (i - a + 1) / (ms + 1))
+            if me:
+                f = min(f, (b - i) / (me + 1))
+            f = f * f * (3.0 - 2.0 * f)
+            dx[i], dy[i] = f * fx[i - a], f * fy[i - a]
+    return dx, dy
+
+
+OVER_DIRT_RAMP = JOIN_MAX
+
+
 # -- 3. terrain clearance -------------------------------------------------------------------------------------------
 def side_offsets():
     return [k * SIDE_STEP_M for k in range(1, int(SIDE_M / SIDE_STEP_M) + 1)]
@@ -664,8 +726,12 @@ def window_pieces(course, k, road_segs_fn, elev_fn, canopy_fn=None):
     padlo = pad / max(0.05, math.cos(math.radians(pl.lat0)))
     segs = road_segs_fn(min(lat) - pad, min(lon) - padlo, max(lat) + pad, max(lon) + padlo, pl)
     cidx = cover_index(x, y, tx, ty, segs)
-    cov = [j >= 0 for j in cidx]
     at_start, at_end = c0 == 0, c1 == course.n - 1
+    over = getattr(course, "tv", 1) >= OVER_DIRT_TV
+    dirt = over_dirt(cidx, segs, at_start, at_end) if over else None
+    if over:                                        # (terrain 27: only a paved road covers the course)
+        cidx = [-1 if (j >= 0 and not _paved(segs[j])) else j for j in cidx]
+    cov = [j >= 0 for j in cidx]
     paint = paint_mask(cov, at_start=at_start, at_end=at_end, extend=0)
     edge_tv = getattr(course, "tv", 1) >= PAVED_EDGE_TV
     got = joins(paint, cidx, x, y, segs, at_start, at_end, paved_edge=edge_tv)
@@ -673,6 +739,11 @@ def window_pieces(course, k, road_segs_fn, elev_fn, canopy_fn=None):
     nrm = got[5] if edge_tv else None
     if not any(paint[a - c0:b - c0 + 1]):
         return []
+    # (terrain 27) the samples on a dirt road the course follows: moved onto its middle, eased on and off
+    moved, dx_, dy_ = [], None, None
+    if over:
+        dx_, dy_ = dirt_moves(dirt, x, y, tx, ty, segs)
+        moved = [i for i in range(len(x)) if paint[i] and frac[i] == 0 and (dx_[i] or dy_[i])]
     # clearance: the ground beside every sample (one elevation call)
     off = side_offsets()
     n, kk = len(x), len(off)
@@ -701,9 +772,38 @@ def window_pieces(course, k, road_segs_fn, elev_fn, canopy_fn=None):
             cr = [c[n * kk + i * kk:n * kk + (i + 1) * kk] for i in range(n)]
     shift = [0.0] * n
     if weave and cc is not None:
-        shift = weave_shifts(paint, frac, zc, zl, zr, cc, cl, cr)
+        mset = set(moved)
+        held = [1.0 if i in mset else f for i, f in enumerate(frac)] if moved else frac     # (no weave on a road)
+        shift = weave_shifts(paint, held, zc, zl, zr, cc, cl, cr)
         if any(shift):
             zc, zl, zr, cl, cr = shifted_sides(shift, zc, zl, zr, cc, cl, cr)
+    if moved:
+        # (terrain 27) the room where the track now lies: the ground (and trees) round the moved points, one more call
+        mq = []
+        for i in moved:
+            px, py = x[i] + dx_[i], y[i] + dy_[i]
+            mq.append((px, py))
+            for sgn in (1, -1):
+                nx, ny = -ty[i] * sgn, tx[i] * sgn
+                for d in off:
+                    mq.append((px + nx * d, py + ny * d))
+        ml = [pl.ll(px, py) for px, py in mq]
+        mla, mlo = [p[0] for p in ml], [p[1] for p in ml]
+        mz = [float(v) for v in elev_fn(mla, mlo)]
+        mc = None
+        if canopy_fn is not None and cl is not None:
+            got_c = canopy_fn(mla, mlo)
+            mc = [float(v) for v in got_c] if got_c is not None else None
+        zc, zl, zr = list(zc), list(zl), list(zr)
+        if cl is not None:
+            cl, cr = list(cl), list(cr)
+        per = 1 + 2 * kk
+        for m_, i in enumerate(moved):
+            blk = mz[m_ * per:(m_ + 1) * per]
+            zc[i], zl[i], zr[i] = blk[0], blk[1:1 + kk], blk[1 + kk:]
+            if cl is not None:
+                cb = mc[m_ * per:(m_ + 1) * per] if mc is not None else [0.0] * per
+                cl[i], cr[i] = cb[1:1 + kk], cb[1 + kk:]
     room = clearance(zc, zl, zr, cl, cr)
     w = widths(room, course.scale, getattr(course, "tv", 1))
     # where a run bends onto a road: the point moved, the width from the track's toward the road's, the height there
@@ -740,6 +840,10 @@ def window_pieces(course, k, road_segs_fn, elev_fn, canopy_fn=None):
         zb = elev_fn([LAT[c0 + i] for i in bent], [LON[c0 + i] for i in bent])
         for i, v in zip(bent, zb):
             zc[i] = float(v)
+    for i in moved:                                 # (terrain 27: on the dirt road's middle, zc its height there)
+        LAT[c0 + i] = lat[i] + dy_[i] / pl.ky
+        LON[c0 + i] = lon[i] + dx_[i] / pl.kx
+        OFF[c0 + i] = -ty[i] * dx_[i] + tx[i] * dy_[i]
     P = [False] * course.n
     W = [0.0] * course.n
     Z = [0.0] * course.n

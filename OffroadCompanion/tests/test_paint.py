@@ -359,11 +359,66 @@ class TestPure(unittest.TestCase):
         self.assertEqual([p["w"] for p in ps], [4.0, 5.0])
         self.assertEqual(ps[1]["z"], [4.0, 5.0, 6.0, 7.0])
 
+    def test_track_laid_along_the_dirt_road(self):
+        """(terrain 27; the user, 2026-12-24: the track pale and stepped where the course runs along a mapped dirt road,
+        BeamNG.Earth 1.11's faint track there) The course along y = 0, a dirt road 20 m north between x 1000 and 2000:
+        the course's own track goes on along it, on its middle, eased on and off, one track the whole way, as wide as
+        the course's own. A paved road still covers the course."""
+        pts = [ll(x, 0.0) for x in range(0, 3001, 25)]
+        c = cr.Course(pts, 1.0, "Course", cr.OVER_DIRT_TV)
+
+        def segs_for(paved, off=20.0):
+            def segs(lat0, lon0, lat1, lon1, plane):
+                out = []
+                for x0 in range(1000, 2000, 50):
+                    ax, ay = plane.xy(*ll(x0, off))
+                    bx, by = plane.xy(*ll(x0 + 50, off))
+                    out.append((ax, ay, bx, by, 2.0, paved))
+                return out
+            return segs
+
+        def flat(lat, lon):
+            return np.zeros(len(lat))
+        got = sum((cr.window_pieces(c, k, segs_for(0), flat) for k in range(c.nwin)), [])
+        pts_ = [(q, p) for p in got for q in p["ll"]]
+        X, Y = xy([q[1] for q, _ in pts_], [q[0] for q, _ in pts_])
+        o = np.argsort(X, kind="stable")
+        X, Y = X[o], Y[o]
+        self.assertLess(np.diff(np.unique(np.round(X, 3))).max(), cr.STEP_M + 0.5, "one track the whole way, no gap")
+        mid = (X > 1150) & (X < 1850)
+        self.assertTrue(mid.any())
+        self.assertLess(np.abs(Y[mid] - 20.0).max(), 0.05, "on the dirt road's middle")
+        self.assertLess(np.abs(Y[(X < 900) | (X > 2100)]).max(), 0.05, "on the course line off the road")
+        for x0, x1 in ((900, 1200), (1800, 2100)):
+            s = (X >= x0) & (X <= x1)
+            sl = np.abs(np.diff(Y[s])) / np.maximum(np.diff(X[s]), 1e-9)
+            self.assertLess(sl.max(), 1.0, "eased on and off, not a jog")
+        ws = {p["w"] for p in got}
+        self.assertEqual(len(ws), 1, f"the course's own width along the road too: {ws}")
+        self.assertGreater(min(ws), 2 * 2.0, "wider than the dirt road")
+        # the relief follows: its middle on the road, the track's own width, not the road's
+        from gpsd import relief
+        k = c.windows_near(*ll(1500, 0), 10)[0]
+        prof = relief.window_profile(c, k, cr.window_pieces(c, k, segs_for(0), flat), segs_for(0), flat)
+        i = int(round(1500 / cr.STEP_M)) - prof["a"]
+        self.assertAlmostEqual(prof["ctr"][i], 20.0, delta=0.2)
+        self.assertEqual(prof["hw"][i], min(ws) / 2)
+        # a paved road the course runs on still covers it (no track on it)
+        gp = sum((cr.window_pieces(c, k, segs_for(1, 2.0), flat) for k in range(c.nwin)), [])
+        Xp, _ = xy([q[1] for p in gp for q in p["ll"]], [q[0] for p in gp for q in p["ll"]])
+        self.assertFalse(((Xp > 1200) & (Xp < 1800)).any(), "a paved road the course follows: no track on it")
+        # terrain 26 as it was: the track bends onto the road and stops (the golden test holds the rest)
+        old = sum((cr.window_pieces(cr.Course(pts, 1.0, "Course", 26), k, segs_for(0), flat)
+                   for k in range(c.nwin)), [])
+        Xo, _ = xy([q[1] for p in old for q in p["ll"]], [q[0] for p in old for q in p["ll"]])
+        self.assertFalse(((Xo > 1100) & (Xo < 1900)).any())
+
     def test_track_bends_onto_the_dirt_road_it_meets(self):
         # the course along y = 0; a dirt road 20 m north of it between x 1000 and 2000: the course takes the road
         # there, the track before it bends onto the road's middle (and leaves it the same way after), no stub beside it
+        # (up to terrain 26: from 27 the course's own track goes along the dirt road, test_track_laid_along_the_dirt_road)
         pts = [ll(x, 0.0) for x in range(0, 3001, 25)]
-        c = cr.Course(pts)
+        c = cr.Course(pts, 1.0, "Course", 26)
 
         def segs(lat0, lon0, lat1, lon1, plane):
             out = []
@@ -1201,7 +1256,12 @@ class TestInsideEarth(unittest.TestCase):
         seen = self.painted()
         self.assertTrue(seen, "something painted")
         xs = np.concatenate([x for x, _ in seen.values()])
-        self.assertFalse(((xs > 2020) & (xs < 2980)).any(), "no track on top of the mapped road")
+        if self.earthpatch.state().current().paint.tv >= cr.OVER_DIRT_TV:
+            # (terrain 27: the course's own track along the mapped dirt road it follows too, the whole way)
+            self.assertTrue(((xs > 2200) & (xs < 2400)).any() and ((xs > 2600) & (xs < 2800)).any(),
+                            "the track along the mapped dirt road")
+        else:
+            self.assertFalse(((xs > 2020) & (xs < 2980)).any(), "no track on top of the mapped road")
         self.assertTrue(((xs > 100) & (xs < 1900)).any() and ((xs > 3100) & (xs < 4100)).any() and (xs > 4300).any(),
                         "track where the course leaves the roads, and across the crossing road")
 

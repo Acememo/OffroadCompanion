@@ -3,6 +3,19 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.41 (2026-12-24)
+
+- **One track the whole way: ground version 27.** Where the course runs along a mapped dirt road, the painter used
+  that road as the course and laid no track of its own there. BeamNG.Earth 1.11 draws those roads as faint, pale
+  sandy tracks, shaped differently from the course's dark, rutted track, so every hand-off showed a straight seam
+  and a step, and where the road wandered a few metres off the course line the two overlapped side by side. On the
+  user's stretch at km 653 to 658 that was 215 of 500 course samples. Ground version 27 lays the course's own track
+  along those dirt roads too: on the dirt road's middle (still one track, not a second one beside the road), at the
+  course's own width, easing on and off that line over up to 50 m where the course joins or leaves the road, with
+  the course's bumps and ruts along it. Paved roads still carry the course on their own asphalt. Ground versions 1 to
+  26 are unchanged; a course pinned to an older ground version in the app's settings stays on it.
+- Everyone on a BeamMP server needs 1.7.41 (the default ground version is now 27).
+
 ## 1.7.40 (2026-12-24)
 
 - **The course's ground shaped again, in seconds instead of minutes.** Ahead of the car you only got the track's
