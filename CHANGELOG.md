@@ -3,6 +3,16 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.38 (2026-12-24)
+
+- **No more "Next ground is still building: paused until it is ready" for ever.** With 1.7.37 the ground loaded
+  further, then the game stayed paused on a block that never came. BeamNG.Earth 1.11.4 added New Zealand's bush as
+  its last ground material and leaves a block's material masks off from the bush on when the block has none. The
+  course's sand and gravel come after the bush, so their masks were left off too: the block was built, but its
+  message to the game failed (an "index out of range" error in the server log) and the game waited for it. Blocks
+  with the course's sand or gravel now get every mask. Ground blocks kept with the old cut are not read again, so
+  the first drive near a course rebuilds them once.
+
 ## 1.7.37 (2026-12-24)
 
 - **Terrain loads again with a course.** With a course loaded, the ground near the course could stay ungraded or not

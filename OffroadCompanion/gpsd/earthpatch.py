@@ -1826,6 +1826,42 @@ def forget_plans():
     return True
 
 
+def install_masks(surfacemod):
+    """(1.7.38) BeamNG.Earth 1.11.4 added a last material, New Zealand's bush (surface.BUSH), and leaves a block's
+    masks off from it where no sample is bush (surface.write_masks: names[:BUSH]), its message listing the materials
+    as far as the masks go (message_materials). The course's sand and gravel come after it (install_surfaces): a block
+    with either and no bush lost their masks too, and the game was never sent it (earthd.terrain_msg: IndexError, "Next
+    ground is still building: paused until it is ready", the user 2026-12-24). Such a block gets every mask from the
+    bush on (the bush's empty). Once a process; nothing on a BeamNG.Earth without the bush."""
+    orig = getattr(surfacemod, "write_masks", None)
+    if orig is None or getattr(orig, "_earthgps", False) or not hasattr(surfacemod, "BUSH"):
+        return False
+
+    def write_masks(idx, out_dir, stem, south_first=False, *a, **kw):
+        names = orig(idx, out_dir, stem, south_first, *a, **kw)
+        try:
+            every = list(surfacemod.mask_names(stem))
+            q = np.asarray(idx, np.uint8)
+            if len(names) >= len(every) or not (q > surfacemod.BUSH).any():
+                return names
+            import fast
+            import staging
+            from PIL import Image
+            if south_first:
+                q = q[::-1]
+            for i in range(len(names), len(every)):
+                with staging.staged_write(os.path.join(out_dir, every[i])) as tmp:
+                    Image.fromarray(fast._ef.block_mask(q, i), "L").save(tmp, format="PNG", compress_level=1)
+            return type(names)(every) if isinstance(names, (list, tuple)) else every
+        except Exception as e:      # (never worse than BeamNG.Earth's own)
+            log.warning("course painter: the course's ground masks: %s: %s", type(e).__name__, e)
+            return names
+    write_masks._earthgps = True
+    write_masks._orig = orig
+    surfacemod.write_masks = write_masks
+    return True
+
+
 def install_surfaces(st):
     """surface.MATERIALS with the sand and gravel layers appended (after the level's dirt, so BeamNG.Earth's own
     indices stay), and surface.paint_lots (every block's last land paint before its gas station pads) followed by the
@@ -1863,6 +1899,7 @@ def install_surfaces(st):
             return out
     paint_lots._earthgps = True
     surfacemod.paint_lots = paint_lots
+    install_masks(surfacemod)
     # (terrain 7) the roads painted into the ground's photo: a cell's roads layer with the course's sand traps, rock
     # sections and crawls left out (roads_for: PHOTO_KEY), so the photo there is the place's own
     orig_segs = getattr(surfacemod, "_road_segments", None)

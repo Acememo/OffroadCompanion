@@ -1797,6 +1797,37 @@ class TestInsideEarth(unittest.TestCase):
             f.__dict__.pop("_bnge_fallback", None)
         return st, md_key, base, fresh
 
+    def test_course_ground_masks_kept(self):
+        """(1.7.38, the user 2026-12-24: "Next ground is still building: paused until it is ready") BeamNG.Earth 1.11.4
+        leaves a block's masks off from its last material, New Zealand's bush, where no sample is bush; the course's
+        sand and gravel come after it and lost their masks too: the block's message then failed (IndexError) and the
+        game waited for it for ever. A block with them gets every mask; one without keeps BeamNG.Earth's own list."""
+        import tempfile
+        import surface
+        if not hasattr(surface, "BUSH"):
+            self.skipTest("BeamNG.Earth before 1.11.4: no bush layer")
+        ep = self.earthpatch
+        mats = ep.surface_mats(surface)
+        every = surface.mask_names("hm_t")
+        self.assertGreater(mats["SAND"], surface.BUSH, "the course's sand after the bush")
+        idx = np.full((64, 64), surface.GRASS, np.uint8)
+        idx[10:20, 30:40] = mats["SAND"]
+        idx[40:44, 5:9] = mats["GRAVEL"]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(len(surface.write_masks._orig(idx, d, "hm_t")), surface.BUSH,
+                             "BeamNG.Earth's own leaves the sand's and gravel's masks off (why the hook is there)")
+            names = surface.write_masks(idx, d, "hm_t")
+            self.assertEqual(list(names), list(every), "every mask")
+            self.assertGreater(len(surface.message_materials(names)), int(idx.max()), "the message names every one")
+            from PIL import Image
+            sand = np.asarray(Image.open(os.path.join(d, every[mats["SAND"]])))   # (rows as given: south_first off)
+            self.assertTrue((sand[10:20, 30:40] == 255).all() and sand.sum() == 255 * 100, "the sand's mask its own")
+            bush = np.asarray(Image.open(os.path.join(d, every[surface.BUSH])))
+            self.assertFalse(bush.any(), "the bush's empty")
+            idx[idx > surface.BUSH] = surface.GRASS
+            self.assertEqual(len(surface.write_masks(idx, d, "hm_t")), surface.BUSH, "no sand, gravel or bush: as before")
+        self.assertIn("2", __import__("gpsd.terrain", fromlist=["x"]).GROUND_CACHE, "blocks kept without them: dropped")
+
     def test_course_specs_kept_as_beamng_earths(self):
         """(1.7.37, the user 2026-12-24: "terrain not loading in") BeamNG.Earth keeps road specs on disk through its
         native code (roads._specs_json: the road facts, the measured widths' specs, the plan cache's open ends), which
