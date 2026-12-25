@@ -3,6 +3,18 @@
 Newest first. Release-by-release notes start with 1.5.5. Before that, per-release notes weren't kept, so 1.0 to 1.5.4
 are summarised by what came in, roughly in order.
 
+## 1.7.39 (2026-12-24)
+
+- **Graded ground near the car again, as fast as 1.7.37.** 1.7.38 also renamed the folder of the course's saved ground
+  so that blocks saved without their sand and gravel masks would not be read again. That wasn't needed: a saved
+  block keeps its ground materials and BeamNG.Earth writes its masks again every time it loads one, through the hook
+  1.7.38 fixed. But the rename also dropped BeamNG.Earth's road plans along the course, so every block had to plan
+  its roads again while you drove: graded blocks came 20 s to over 3 minutes late (0.1 to 1.3 s on 1.7.37 on the same
+  stretch). Until each one came, only BeamNG.Earth's provisional ground showed: the course's texture, but no cut
+  track and no shaped ground under it. 1.7.39 reads the ground saved before 1.7.38 again. Stretches driven only on
+  1.7.38 are planned once more.
+- The sand and gravel fix of 1.7.38 is kept.
+
 ## 1.7.38 (2026-12-24)
 
 - **No more "Next ground is still building: paused until it is ready" for ever.** With 1.7.37 the ground loaded

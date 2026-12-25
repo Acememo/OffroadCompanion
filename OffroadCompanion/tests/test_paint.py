@@ -1826,7 +1826,13 @@ class TestInsideEarth(unittest.TestCase):
             self.assertFalse(bush.any(), "the bush's empty")
             idx[idx > surface.BUSH] = surface.GRASS
             self.assertEqual(len(surface.write_masks(idx, d, "hm_t")), surface.BUSH, "no sand, gravel or bush: as before")
-        self.assertIn("2", __import__("gpsd.terrain", fromlist=["x"]).GROUND_CACHE, "blocks kept without them: dropped")
+        # A kept block holds its layer indices, its masks written again at each read (BeamNG.Earth's blockcache, through
+        # surface.write_masks, so with this hook): no ground cache to drop for them (1.7.38 dropped it, and with it
+        # every place's road plans: blocks graded minutes late, the user 2026-12-24)
+        import inspect, blockcache
+        self.assertIn("surfacemod.write_masks(", inspect.getsource(blockcache.Build._write),
+                      "masks made at each read")
+        self.assertEqual(__import__("gpsd.terrain", fromlist=["x"]).GROUND_CACHE, "1", "the places built before kept")
 
     def test_course_specs_kept_as_beamng_earths(self):
         """(1.7.37, the user 2026-12-24: "terrain not loading in") BeamNG.Earth keeps road specs on disk through its

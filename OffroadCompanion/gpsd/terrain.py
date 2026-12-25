@@ -78,8 +78,10 @@ VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 2
 # are kept under, with the course's plan and BeamNG.Earth's version: changed only by an update that changes the ground
 # of a terrain version already made (none should: a ground change is a new terrain version), so an update that does
 # not keeps every place built before it (1.7.33; before it every update built them all again)
-GROUND_CACHE = "2"          # (2, 1.7.38: blocks with the course's sand or gravel and no bush were kept without
-#                             their masks on BeamNG.Earth 1.11.4+, earthpatch.install_masks: not to be read again)
+GROUND_CACHE = "1"          # (1.7.38 made it 2 for the course's sand and gravel masks, earthpatch.install_masks:
+#                             not needed, a kept block holds its layer indices and BeamNG.Earth writes its masks
+#                             again at each read, and it dropped every place's road plans: 1.7.39 is back on 1, the
+#                             user 2026-12-24, blocks graded 20 to 190 s late, only BeamNG.Earth's ground ahead)
 
 
 def seal(cid, paint=True, clear=True, rough="on", ruts="auto", dangers=(), tv=VERSION, earth=None):
